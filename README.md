@@ -105,7 +105,7 @@ Each version below explains its goal, what is built, and how it connects to clie
 ### Version 1 — Initial prototype (v0.1)
 
 **Weeks:** 3–6
-**Status:** Built, awaiting release tag and Meeting 1
+**Status:** Released as tag `v0.1`; reviewed at Meeting 1
 
 **Goal:** Give the client a real, working prototype of the core flow to react to. A student can log in and request an appointment, and an administrator can log in and see it. This is a working React + Express + PostgreSQL system, not a mockup.
 
@@ -123,7 +123,7 @@ Each version below explains its goal, what is built, and how it connects to clie
 - [x] Student list of own appointments with status
 - [x] Admin list of Pending appointments
 - [x] Database schema and seed data
-- [ ] [Release checklist](#12-release-checklist-every-version) passed and tagged `v0.1`
+- [x] [Release checklist](#12-release-checklist-every-version) passed and tagged `v0.1`
 
 **Client meeting 1:** _date_
 Feedback logged as `FB-01` to `FB-xx` (see [section 6](#6-feedback-log)). This feedback decides the refinements in Version 2.
@@ -133,7 +133,7 @@ Feedback logged as `FB-01` to `FB-xx` (see [section 6](#6-feedback-log)). This f
 ### Version 2 — Refined prototype (v0.2)
 
 **Weeks:** 7–9
-**Status:** Planned
+**Status:** Built, awaiting release tag and Meeting 2
 
 **Goal:** Evolve Version 1 into a system that covers all five FRs, and apply the changes the client asked for in Meeting 1.
 
@@ -141,16 +141,16 @@ Feedback logged as `FB-01` to `FB-xx` (see [section 6](#6-feedback-log)). This f
 
 | Area | Work |
 | --- | --- |
-| Backend | `GET`, `PATCH` and `DELETE /api/appointments/:id`; `PATCH /api/admin-appointments/:id/process`; Pending-only rules enforced |
+| Backend | `GET`, `PATCH` and `DELETE /api/appointments/:id`; `PATCH /api/admin-appointments/:id/process`; Pending-only rules enforced; both lists ordered newest submission first; `api-check.js` (`npm test`) |
 | Frontend | `AppointmentDetails` page; `AppointmentForm` edit mode; delete button (Pending only); approve/reject buttons in `AdminDashboard`; read-only view for processed appointments |
-| Feedback | Changes from Meeting 1 |
+| Feedback | FB-01: appointments shown as a stacked list (not cards), most recently submitted on top, with the submitted time on each row |
 
 **Checklist:**
-- [ ] FR3 delete Pending appointment
-- [ ] FR4 update Pending appointment
-- [ ] FR5 admin approve/reject
-- [ ] Processed appointments are read-only
-- [ ] Meeting 1 feedback applied: _list FB IDs_
+- [x] FR3 delete Pending appointment
+- [x] FR4 update Pending appointment
+- [x] FR5 admin approve/reject
+- [x] Processed appointments are read-only
+- [x] Meeting 1 feedback applied: FB-01
 - [ ] [Release checklist](#12-release-checklist-every-version) passed and tagged `v0.2`
 
 **Client meeting 2:** _date_
@@ -193,7 +193,7 @@ This log records what the client said at each meeting and which version addresse
 
 | ID | Meeting | Feedback | Priority | Target version | Status |
 | --- | --- | --- | --- | --- | --- |
-| FB-01 | 1 | _e.g. Show purpose category as a dropdown_ | High | v0.2 | Open |
+| FB-01 | 1 | Show appointments as a list, not cards, most recently submitted on top | High | v0.2 | Done |
 
 **Status values:** Open, In progress, Done.
 
@@ -242,6 +242,7 @@ counselling-appointment-system/
 ├── .gitignore                         # node_modules and .env
 ├── backend/
 │   ├── .env                           # Settings and secrets (never committed)
+│   ├── api-check.js                   # API checks against the running server (npm test)
 │   ├── db-check.js                    # Tests the database connection
 │   ├── docker-compose.yml             # PostgreSQL 16 container
 │   ├── index.js                       # Loads dotenv, global app.use, mounts routes, starts server
@@ -281,6 +282,8 @@ counselling-appointment-system/
         │   └── appointmentService.js
         ├── store/
         │   └── useAuthStore.js
+        ├── utils/
+        │   └── format.js              # formatDate, formatDateTime for display
         ├── pages/
         │   ├── Login.jsx
         │   ├── StudentDashboard.jsx
@@ -290,9 +293,9 @@ counselling-appointment-system/
         └── components/
             ├── Header.jsx
             ├── Footer.jsx
-            ├── AppointmentCard.jsx
-            ├── AppointmentCardSkeleton.jsx
-            ├── AdminAppointmentCard.jsx
+            ├── AppointmentRow.jsx
+            ├── AppointmentRowSkeleton.jsx
+            ├── AdminAppointmentRow.jsx
             ├── StatusBadge.jsx
             ├── RequireRole.jsx
             └── ErrorBoundary.jsx
@@ -367,6 +370,8 @@ The two foreign keys both point to `users`, so they are named by their column (`
 
 **Date and time handling:** `pg` turns `DATE` columns into JavaScript `Date` objects at local midnight. When these are sent as JSON in UTC, a Malaysia (UTC+8) date shifts back one day. To prevent this, every query selects `preferred_date::text AS preferred_date` and `to_char(preferred_time, 'HH24:MI') AS preferred_time`.
 
+`created_at`, `updated_at` and `processed_at` are `TIMESTAMP` columns filled in the database's time zone (UTC in Docker), but `pg` reads them as Node's local time, which shifts them by 8 hours. Every query therefore selects them as `::timestamptz`, so the API returns the true instant and the browser shows local time.
+
 ### 9.4 Seed data (`seed.sql`)
 
 Seed data uses readable IDs (`usr_01`, `apt_01`), inserts `users` before `appointments`, and ends each `INSERT` with `ON CONFLICT DO NOTHING`, so it can run twice without errors.
@@ -385,7 +390,7 @@ node -e "console.log(require('bcryptjs').hashSync('Password123', 12))"
 | usr_02 | Test Student 2 | student2@test.edu.my | Password123 | student |
 | usr_03 | Test Admin | admin@test.edu.my | Password123 | admin |
 
-The seed also includes sample appointments in each status (`Pending`, `Approved`, `Rejected`), to test the read-only rule.
+The seed also includes sample appointments in each status (`Pending`, `Approved`, `Rejected`), to test the read-only rule. Each has a different `created_at` (1 to 5 days ago), so the newest-first order is visible.
 
 ### 9.5 API endpoints
 
@@ -407,7 +412,7 @@ A wrong email or wrong password returns the same message: `Invalid email or pass
 
 | Method | Path | Request (before auth) | Success response | FR | Version |
 | --- | --- | --- | --- | --- | --- |
-| GET | `/` | `?student_id=` | `200 { appointments }` | — | 1 |
+| GET | `/` | `?student_id=` | `200 { appointments }`, newest submission first | — | 1 |
 | POST | `/` | `{ student_id, preferred_date, preferred_time, purpose_category }` | `201 { message, appointment }` with status `Pending` | FR2 | 1 |
 | GET | `/:id` | `?student_id=` | `200 { appointment }` | — | 2 |
 | PATCH | `/:id` | `{ student_id, preferred_date?, preferred_time?, purpose_category? }` | `200 { message, appointment }` | FR4 | 2 |
@@ -417,7 +422,7 @@ A wrong email or wrong password returns the same message: `Invalid email or pass
 
 | Method | Path | Request (before auth) | Success response | FR | Version |
 | --- | --- | --- | --- | --- | --- |
-| GET | `/` | `?status=Pending` (optional filter) | `200 { appointments }`, each with `student_name` (via `JOIN`) | — | 1 |
+| GET | `/` | `?status=Pending` (optional filter) | `200 { appointments }`, each with `student_name` (via `JOIN`), newest submission first | — | 1 |
 | PATCH | `/:id/process` | `{ admin_id, decision }` where `decision` is `Approved` or `Rejected` | `200 { message, appointment }` | FR5 | 2 |
 
 ### 9.6 How the business rules are enforced
@@ -542,9 +547,9 @@ All routes are defined in `App.jsx`. The **Version** column shows when each page
 | --- | --- | --- |
 | `Header` | — | App name, logged-in user's name, logout button (reads `useAuthStore`) |
 | `Footer` | — | App name and short description |
-| `AppointmentCard` | `appointment` | Student view: date, time, category, status, link to details |
-| `AppointmentCardSkeleton` | — | Same shape as the card, with `animate-pulse` |
-| `AdminAppointmentCard` | `appointment`, `onApprove`, `onReject` | Admin view with student name and decision buttons (buttons added in v2) |
+| `AppointmentRow` | `appointment` | Student list row: category, date, time, status, submitted time, link to details |
+| `AppointmentRowSkeleton` | — | Same shape as a row, with `animate-pulse` |
+| `AdminAppointmentRow` | `appointment`, `onApprove`, `onReject`, `busy` | Admin list row with student name, submitted time and Approve/Reject buttons (disabled while `busy`) |
 | `StatusBadge` | `status` | Amber for Pending, green for Approved, red for Rejected |
 | `RequireRole` | `role`, `children` | Redirects to `/login` if not logged in, or to the user's own home if the role is wrong |
 | `ErrorBoundary` | `children`, `fallback?` | Class component; wraps the whole app and each card in a list |
@@ -553,7 +558,8 @@ All routes are defined in `App.jsx`. The **Version** column shows when each page
 
 ### 10.6 UI rules
 
-- Every data page handles four states: **loading**, **error**, **empty** and **data**. Lists show a skeleton grid; the details page shows a spinner.
+- Every data page handles four states: **loading**, **error**, **empty** and **data**. Lists show skeleton rows; the details page shows a spinner.
+- Lists are one bordered stack of full-width rows (FB-01), in the order the API returns: newest submission first. Pages do not re-sort.
 - Every data-fetching `useEffect` has a dependency array and an `ignore` cleanup flag.
 - Edit and delete buttons appear only on `Pending` appointments. Approved and Rejected appointments are read-only.
 - Delete, approve and reject ask for confirmation with `window.confirm` first.
@@ -702,6 +708,8 @@ curl "http://localhost:8000/api/admin-appointments?status=Pending"
 curl -X PATCH http://localhost:8000/api/admin-appointments/apt_02/process -H "Content-Type: application/json" \
   -d '{"admin_id":"usr_03","decision":"Approved"}'
 ```
+
+Or run all the checks at once from `backend/` while the server is running: `npm test`. It creates its own appointments and deletes them afterwards.
 
 Also test the failure cases: updating, deleting or processing an Approved or Rejected appointment must return `400`, and a missing `student_id` must return `400`.
 
