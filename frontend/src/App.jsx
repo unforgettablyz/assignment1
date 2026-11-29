@@ -35,6 +35,14 @@ function App() {
         }
       />
       <Route
+        path="/appointments/:id/edit"
+        element={
+          <RequireRole role="student">
+            <AppointmentForm />
+          </RequireRole>
+        }
+      />
+      <Route
         path="/admin"
         element={
           <RequireRole role="admin">
