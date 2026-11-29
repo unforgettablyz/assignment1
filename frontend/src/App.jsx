@@ -2,6 +2,7 @@ import { Navigate, Route, Routes } from 'react-router-dom';
 import Login from './pages/Login.jsx';
 import StudentDashboard from './pages/StudentDashboard.jsx';
 import AppointmentForm from './pages/AppointmentForm.jsx';
+import AppointmentDetails from './pages/AppointmentDetails.jsx';
 import AdminDashboard from './pages/AdminDashboard.jsx';
 import RequireRole from './components/RequireRole.jsx';
 
@@ -22,6 +23,14 @@ function App() {
         element={
           <RequireRole role="student">
             <AppointmentForm />
+          </RequireRole>
+        }
+      />
+      <Route
+        path="/appointments/:id"
+        element={
+          <RequireRole role="student">
+            <AppointmentDetails />
           </RequireRole>
         }
       />
