@@ -7,11 +7,14 @@ const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 // DATE and TIME are cast to text so a UTC+8 date never shifts back a day in JSON.
+// TIMESTAMP columns are cast to timestamptz so pg reads them in the zone that wrote them
+// (the database session zone), not the Node process zone, and JSON gets the true instant.
 const APPOINTMENT_COLUMNS = `
   a.id, a.student_id, a.preferred_date::text AS preferred_date,
   to_char(a.preferred_time, 'HH24:MI') AS preferred_time,
-  a.purpose_category, a.status, a.processed_by, a.processed_at,
-  a.created_at, a.updated_at
+  a.purpose_category, a.status, a.processed_by,
+  a.processed_at::timestamptz AS processed_at,
+  a.created_at::timestamptz AS created_at, a.updated_at::timestamptz AS updated_at
 `;
 
 const cleanString = (value) => (typeof value === 'string' ? value.trim() : '');
@@ -31,7 +34,7 @@ exports.getMyAppointments = async (req, res, next) => {
       `SELECT ${APPOINTMENT_COLUMNS}
        FROM appointments a
        WHERE a.student_id = $1
-       ORDER BY a.preferred_date DESC, a.preferred_time DESC`,
+       ORDER BY a.created_at DESC, a.id DESC`,
       [studentId]
     );
 
@@ -111,7 +114,7 @@ exports.getAdminAppointments = async (req, res, next) => {
        FROM appointments a
        JOIN users u ON u.id = a.student_id
        ${where}
-       ORDER BY a.preferred_date ASC, a.preferred_time ASC`,
+       ORDER BY a.created_at DESC, a.id DESC`,
       params
     );
 
