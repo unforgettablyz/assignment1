@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
 import Header from '../components/Header.jsx';
 import Footer from '../components/Footer.jsx';
-import AdminAppointmentCard from '../components/AdminAppointmentCard.jsx';
-import AppointmentCardSkeleton from '../components/AppointmentCardSkeleton.jsx';
+import AdminAppointmentRow from '../components/AdminAppointmentRow.jsx';
+import AppointmentRowSkeleton from '../components/AppointmentRowSkeleton.jsx';
 import ErrorBoundary from '../components/ErrorBoundary.jsx';
 import { appointmentService } from '../services/appointmentService.js';
 
-// v0.1: list of Pending appointments. Approve/reject (FR5) is added in v0.2.
+// Pending appointments, newest submission first (FB-01). Approve/reject: FR5.
 function AdminDashboard() {
   const [appointments, setAppointments] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -39,11 +39,11 @@ function AdminDashboard() {
         <h1 className="mb-6 text-2xl font-semibold text-gray-900">Pending appointments</h1>
 
         {loading && (
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            <AppointmentCardSkeleton />
-            <AppointmentCardSkeleton />
-            <AppointmentCardSkeleton />
-          </div>
+          <ul className="divide-y divide-gray-200 overflow-hidden rounded-lg border border-gray-200 bg-white shadow-sm">
+            <li><AppointmentRowSkeleton /></li>
+            <li><AppointmentRowSkeleton /></li>
+            <li><AppointmentRowSkeleton /></li>
+          </ul>
         )}
 
         {!loading && error && (
@@ -57,13 +57,15 @@ function AdminDashboard() {
         )}
 
         {!loading && !error && appointments.length > 0 && (
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <ul className="divide-y divide-gray-200 overflow-hidden rounded-lg border border-gray-200 bg-white shadow-sm">
             {appointments.map((appointment) => (
-              <ErrorBoundary key={appointment.id}>
-                <AdminAppointmentCard appointment={appointment} />
-              </ErrorBoundary>
+              <li key={appointment.id}>
+                <ErrorBoundary>
+                  <AdminAppointmentRow appointment={appointment} />
+                </ErrorBoundary>
+              </li>
             ))}
-          </div>
+          </ul>
         )}
       </main>
       <Footer />

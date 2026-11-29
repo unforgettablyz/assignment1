@@ -2,8 +2,8 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import Header from '../components/Header.jsx';
 import Footer from '../components/Footer.jsx';
-import AppointmentCard from '../components/AppointmentCard.jsx';
-import AppointmentCardSkeleton from '../components/AppointmentCardSkeleton.jsx';
+import AppointmentRow from '../components/AppointmentRow.jsx';
+import AppointmentRowSkeleton from '../components/AppointmentRowSkeleton.jsx';
 import ErrorBoundary from '../components/ErrorBoundary.jsx';
 import { appointmentService } from '../services/appointmentService.js';
 
@@ -47,11 +47,11 @@ function StudentDashboard() {
         </div>
 
         {loading && (
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            <AppointmentCardSkeleton />
-            <AppointmentCardSkeleton />
-            <AppointmentCardSkeleton />
-          </div>
+          <ul className="divide-y divide-gray-200 overflow-hidden rounded-lg border border-gray-200 bg-white shadow-sm">
+            <li><AppointmentRowSkeleton /></li>
+            <li><AppointmentRowSkeleton /></li>
+            <li><AppointmentRowSkeleton /></li>
+          </ul>
         )}
 
         {!loading && error && (
@@ -69,13 +69,15 @@ function StudentDashboard() {
         )}
 
         {!loading && !error && appointments.length > 0 && (
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <ul className="divide-y divide-gray-200 overflow-hidden rounded-lg border border-gray-200 bg-white shadow-sm">
             {appointments.map((appointment) => (
-              <ErrorBoundary key={appointment.id}>
-                <AppointmentCard appointment={appointment} />
-              </ErrorBoundary>
+              <li key={appointment.id}>
+                <ErrorBoundary>
+                  <AppointmentRow appointment={appointment} />
+                </ErrorBoundary>
+              </li>
             ))}
-          </div>
+          </ul>
         )}
       </main>
       <Footer />
