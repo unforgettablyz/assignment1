@@ -25,6 +25,34 @@ const isValidDate = (value) => {
   return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
 };
 
+// Checks the fields that are present ('' means not given). Returns an error message or null.
+const validateAppointmentFields = ({ preferredDate, preferredTime, purposeCategory }) => {
+  if (preferredDate && !isValidDate(preferredDate)) {
+    return 'preferred_date must be a valid date in YYYY-MM-DD format';
+  }
+  if (preferredTime && !TIME_PATTERN.test(preferredTime)) {
+    return 'preferred_time must be in HH:MM format';
+  }
+  if (purposeCategory && !PURPOSE_CATEGORIES.includes(purposeCategory)) {
+    return `purpose_category must be one of: ${PURPOSE_CATEGORIES.join(', ')}`;
+  }
+  return null;
+};
+
+// Loads one appointment owned by the student, or null if it does not exist or is not theirs.
+const loadOwnAppointment = async (id, studentId) => {
+  const result = await pool.query(
+    `SELECT ${APPOINTMENT_COLUMNS}
+     FROM appointments a
+     WHERE a.id = $1 AND a.student_id = $2`,
+    [id, studentId]
+  );
+  return result.rows[0] || null;
+};
+
+const NOT_FOUND = { message: 'Appointment not found' };
+const NOT_PENDING_CHANGE = { message: 'Only Pending appointments can be changed' };
+
 // GET /api/appointments — the logged-in student's own appointments
 exports.getMyAppointments = async (req, res, next) => {
   try {
@@ -63,16 +91,9 @@ exports.createAppointment = async (req, res, next) => {
         message: 'preferred_date, preferred_time and purpose_category are required',
       });
     }
-    if (!isValidDate(preferredDate)) {
-      return res.status(400).json({ message: 'preferred_date must be a valid date in YYYY-MM-DD format' });
-    }
-    if (!TIME_PATTERN.test(preferredTime)) {
-      return res.status(400).json({ message: 'preferred_time must be in HH:MM format' });
-    }
-    if (!PURPOSE_CATEGORIES.includes(purposeCategory)) {
-      return res.status(400).json({
-        message: `purpose_category must be one of: ${PURPOSE_CATEGORIES.join(', ')}`,
-      });
+    const invalid = validateAppointmentFields({ preferredDate, preferredTime, purposeCategory });
+    if (invalid) {
+      return res.status(400).json({ message: invalid });
     }
 
     const id = `apt_${crypto.randomUUID()}`;
@@ -89,6 +110,104 @@ exports.createAppointment = async (req, res, next) => {
     if (error.code === '23503') {
       return res.status(400).json({ message: 'Unknown student' });
     }
+    next(error);
+  }
+};
+
+// GET /api/appointments/:id — one of the student's own appointments
+exports.getAppointmentById = async (req, res, next) => {
+  try {
+    const appointment = await loadOwnAppointment(req.params.id, req.user.sub);
+    if (!appointment) {
+      return res.status(404).json(NOT_FOUND);
+    }
+    res.status(200).json({ appointment });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// PATCH /api/appointments/:id — FR4 update a Pending appointment (only the fields given)
+exports.updateAppointment = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    const studentId = req.user.sub;
+    const {
+      preferred_date: rawDate,
+      preferred_time: rawTime,
+      purpose_category: rawCategory,
+    } = req.body || {};
+
+    const preferredDate = cleanString(rawDate);
+    const preferredTime = cleanString(rawTime);
+    const purposeCategory = cleanString(rawCategory);
+
+    if (!preferredDate && !preferredTime && !purposeCategory) {
+      return res.status(400).json({
+        message: 'Provide preferred_date, preferred_time or purpose_category to update',
+      });
+    }
+    const invalid = validateAppointmentFields({ preferredDate, preferredTime, purposeCategory });
+    if (invalid) {
+      return res.status(400).json({ message: invalid });
+    }
+
+    const existing = await loadOwnAppointment(id, studentId);
+    if (!existing) {
+      return res.status(404).json(NOT_FOUND);
+    }
+    if (existing.status !== 'Pending') {
+      return res.status(400).json(NOT_PENDING_CHANGE);
+    }
+
+    const result = await pool.query(
+      `UPDATE appointments AS a
+       SET preferred_date = COALESCE($1, a.preferred_date),
+           preferred_time = COALESCE($2, a.preferred_time),
+           purpose_category = COALESCE($3, a.purpose_category),
+           updated_at = NOW()
+       WHERE a.id = $4 AND a.student_id = $5 AND a.status = 'Pending'
+       RETURNING ${APPOINTMENT_COLUMNS}`,
+      [preferredDate || null, preferredTime || null, purposeCategory || null, id, studentId]
+    );
+
+    // No row: it was processed between the check above and this update.
+    if (result.rows.length === 0) {
+      return res.status(400).json(NOT_PENDING_CHANGE);
+    }
+
+    res.status(200).json({ message: 'Appointment updated', appointment: result.rows[0] });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// DELETE /api/appointments/:id — FR3 delete a Pending appointment
+exports.deleteAppointment = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    const studentId = req.user.sub;
+
+    const existing = await loadOwnAppointment(id, studentId);
+    if (!existing) {
+      return res.status(404).json(NOT_FOUND);
+    }
+    if (existing.status !== 'Pending') {
+      return res.status(400).json(NOT_PENDING_CHANGE);
+    }
+
+    const result = await pool.query(
+      `DELETE FROM appointments
+       WHERE id = $1 AND student_id = $2 AND status = 'Pending'`,
+      [id, studentId]
+    );
+
+    if (result.rowCount === 0) {
+      return res.status(400).json(NOT_PENDING_CHANGE);
+    }
+
+    res.status(200).json({ message: 'Appointment deleted' });
+  } catch (error) {
     next(error);
   }
 };

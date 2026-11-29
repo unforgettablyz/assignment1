@@ -77,6 +77,72 @@ check('created_at is the real current instant', async () => {
   assert.ok(drift < 2 * 60 * 1000, `created_at off by ${Math.round(drift / 60000)} min`);
 });
 
+// ---------- FR3, FR4: student view, update, delete ----------
+
+check('GET own appointment → 200', async () => {
+  const t = await login('student@test.edu.my');
+  const c = await createAppointment(t);
+  const r = await api('GET', `/appointments/${c.id}`, t);
+  assert.equal(r.status, 200);
+  assert.equal(r.body.appointment.id, c.id);
+});
+
+check("other student's appointment → 404 (GET, PATCH, DELETE)", async () => {
+  const t = await login('student@test.edu.my');
+  for (const [m, body] of [['GET'], ['PATCH', { preferred_time: '09:00' }], ['DELETE']]) {
+    const r = await api(m, '/appointments/apt_04', t, body);
+    assert.equal(r.status, 404, m);
+    assert.equal(r.body.message, 'Appointment not found');
+  }
+});
+
+check('unknown id → 404', async () => {
+  const t = await login('student@test.edu.my');
+  assert.equal((await api('GET', '/appointments/apt_nope', t)).status, 404);
+});
+
+check('PATCH Pending updates only given fields', async () => {
+  const t = await login('student@test.edu.my');
+  const c = await createAppointment(t, { preferred_time: '10:00', purpose_category: 'Career' });
+  const r = await api('PATCH', `/appointments/${c.id}`, t, { preferred_time: '14:30' });
+  assert.equal(r.status, 200);
+  assert.equal(r.body.message, 'Appointment updated');
+  assert.equal(r.body.appointment.preferred_time, '14:30');
+  assert.equal(r.body.appointment.purpose_category, 'Career');
+  assert.equal(r.body.appointment.preferred_date, c.preferred_date);
+});
+
+check('PATCH with no fields → 400', async () => {
+  const t = await login('student@test.edu.my');
+  const c = await createAppointment(t);
+  assert.equal((await api('PATCH', `/appointments/${c.id}`, t, {})).status, 400);
+  assert.equal((await api('PATCH', `/appointments/${c.id}`, t, { status: 'Approved' })).status, 400);
+});
+
+check('PATCH invalid category → 400', async () => {
+  const t = await login('student@test.edu.my');
+  const c = await createAppointment(t);
+  assert.equal((await api('PATCH', `/appointments/${c.id}`, t, { purpose_category: 'Fun' })).status, 400);
+});
+
+check('PATCH/DELETE Approved → 400', async () => {
+  const t = await login('student@test.edu.my');
+  for (const [m, body] of [['PATCH', { preferred_time: '09:00' }], ['DELETE']]) {
+    const r = await api(m, '/appointments/apt_03', t, body);
+    assert.equal(r.status, 400, m);
+    assert.equal(r.body.message, 'Only Pending appointments can be changed');
+  }
+});
+
+check('DELETE Pending → 200 then 404', async () => {
+  const t = await login('student@test.edu.my');
+  const c = await createAppointment(t);
+  const r = await api('DELETE', `/appointments/${c.id}`, t);
+  assert.equal(r.status, 200);
+  assert.equal(r.body.message, 'Appointment deleted');
+  assert.equal((await api('GET', `/appointments/${c.id}`, t)).status, 404);
+});
+
 const main = async () => {
   let failed = 0;
   for (const { name, fn } of checks) {

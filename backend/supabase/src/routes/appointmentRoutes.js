@@ -8,5 +8,8 @@ router.use(authMiddleware);
 
 router.get('/', appointmentController.getMyAppointments);
 router.post('/', appointmentController.createAppointment);
+router.get('/:id', appointmentController.getAppointmentById);
+router.patch('/:id', appointmentController.updateAppointment);
+router.delete('/:id', appointmentController.deleteAppointment);
 
 module.exports = router;
