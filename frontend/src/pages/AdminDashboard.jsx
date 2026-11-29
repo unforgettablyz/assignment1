@@ -11,6 +11,8 @@ function AdminDashboard() {
   const [appointments, setAppointments] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [busyId, setBusyId] = useState(null);
+  const [actionError, setActionError] = useState('');
 
   useEffect(() => {
     let ignore = false;
@@ -32,6 +34,22 @@ function AdminDashboard() {
     };
   }, []);
 
+  const handleProcess = async (id, decision) => {
+    const verb = decision === 'Approved' ? 'Approve' : 'Reject';
+    if (!window.confirm(`${verb} this appointment?`)) return;
+    setActionError('');
+    setBusyId(id);
+    try {
+      await appointmentService.processAppointment(id, decision);
+      // The list shows Pending only, so a processed appointment leaves it.
+      setAppointments((prev) => prev.filter((appointment) => appointment.id !== id));
+    } catch (err) {
+      setActionError(err.response?.data?.message || 'Unable to process the appointment.');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
   return (
     <div className="flex min-h-screen flex-col bg-gray-50">
       <Header />
@@ -50,6 +68,10 @@ function AdminDashboard() {
           <p className="rounded-md bg-red-50 px-4 py-3 text-red-700">{error}</p>
         )}
 
+        {actionError && (
+          <p className="mb-4 rounded-md bg-red-50 px-4 py-3 text-red-700">{actionError}</p>
+        )}
+
         {!loading && !error && appointments.length === 0 && (
           <div className="rounded-lg border border-dashed border-gray-300 bg-white p-8 text-center text-gray-500">
             There are no Pending appointments.
@@ -61,7 +83,12 @@ function AdminDashboard() {
             {appointments.map((appointment) => (
               <li key={appointment.id}>
                 <ErrorBoundary>
-                  <AdminAppointmentRow appointment={appointment} />
+                  <AdminAppointmentRow
+                    appointment={appointment}
+                    onApprove={(id) => handleProcess(id, 'Approved')}
+                    onReject={(id) => handleProcess(id, 'Rejected')}
+                    busy={busyId === appointment.id}
+                  />
                 </ErrorBoundary>
               </li>
             ))}
