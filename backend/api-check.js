@@ -143,6 +143,46 @@ check('DELETE Pending → 200 then 404', async () => {
   assert.equal((await api('GET', `/appointments/${c.id}`, t)).status, 404);
 });
 
+// ---------- FR5: admin approve or reject ----------
+
+check('admin approves Pending → 200', async () => {
+  const s = await login('student@test.edu.my');
+  const a = await login('admin@test.edu.my');
+  const c = await createAppointment(s);
+  const r = await api('PATCH', `/admin-appointments/${c.id}/process`, a, { decision: 'Approved' });
+  assert.equal(r.status, 200);
+  assert.equal(r.body.message, 'Appointment approved');
+  assert.equal(r.body.appointment.status, 'Approved');
+  assert.equal(r.body.appointment.processed_by, 'usr_03');
+  assert.ok(r.body.appointment.processed_at);
+});
+
+check('process twice → 400', async () => {
+  const s = await login('student@test.edu.my');
+  const a = await login('admin@test.edu.my');
+  const c = await createAppointment(s);
+  await api('PATCH', `/admin-appointments/${c.id}/process`, a, { decision: 'Rejected' });
+  const r = await api('PATCH', `/admin-appointments/${c.id}/process`, a, { decision: 'Approved' });
+  assert.equal(r.status, 400);
+  assert.equal(r.body.message, 'Only Pending appointments can be processed');
+});
+
+check('bad decision → 400; unknown id → 404', async () => {
+  const a = await login('admin@test.edu.my');
+  const bad = await api('PATCH', '/admin-appointments/apt_01/process', a, { decision: 'Maybe' });
+  assert.equal(bad.status, 400);
+  assert.equal(bad.body.message, 'decision must be Approved or Rejected');
+  const missing = await api('PATCH', '/admin-appointments/apt_nope/process', a, { decision: 'Approved' });
+  assert.equal(missing.status, 404);
+  assert.equal(missing.body.message, 'Appointment not found');
+});
+
+check('student cannot process → 403', async () => {
+  const s = await login('student@test.edu.my');
+  const r = await api('PATCH', '/admin-appointments/apt_01/process', s, { decision: 'Approved' });
+  assert.equal(r.status, 403);
+});
+
 const main = async () => {
   let failed = 0;
   for (const { name, fn } of checks) {

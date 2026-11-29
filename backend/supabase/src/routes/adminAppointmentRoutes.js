@@ -8,5 +8,6 @@ const router = express.Router();
 router.use(authMiddleware, requireAdmin);
 
 router.get('/', appointmentController.getAdminAppointments);
+router.patch('/:id/process', appointmentController.processAppointment);
 
 module.exports = router;

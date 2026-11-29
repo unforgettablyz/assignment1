@@ -242,3 +242,40 @@ exports.getAdminAppointments = async (req, res, next) => {
     next(error);
   }
 };
+
+// PATCH /api/admin-appointments/:id/process — FR5 approve or reject a Pending appointment
+exports.processAppointment = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    const adminId = req.user.sub;
+    const decision = cleanString((req.body || {}).decision);
+
+    if (decision !== 'Approved' && decision !== 'Rejected') {
+      return res.status(400).json({ message: 'decision must be Approved or Rejected' });
+    }
+
+    // One atomic statement, so an appointment can only ever be processed once.
+    const result = await pool.query(
+      `UPDATE appointments AS a
+       SET status = $1, processed_by = $2, processed_at = NOW(), updated_at = NOW()
+       WHERE a.id = $3 AND a.status = 'Pending'
+       RETURNING ${APPOINTMENT_COLUMNS}`,
+      [decision, adminId, id]
+    );
+
+    if (result.rows.length === 0) {
+      const exists = await pool.query('SELECT 1 FROM appointments WHERE id = $1', [id]);
+      if (exists.rows.length === 0) {
+        return res.status(404).json(NOT_FOUND);
+      }
+      return res.status(400).json({ message: 'Only Pending appointments can be processed' });
+    }
+
+    res.status(200).json({
+      message: decision === 'Approved' ? 'Appointment approved' : 'Appointment rejected',
+      appointment: result.rows[0],
+    });
+  } catch (error) {
+    next(error);
+  }
+};
