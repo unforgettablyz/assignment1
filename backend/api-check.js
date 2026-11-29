@@ -7,6 +7,7 @@ const PASSWORD = 'Password123';
 
 const checks = [];
 const tokens = {};
+const createdIds = [];
 
 const check = (name, fn) => {
   checks.push({ name, fn });
@@ -47,6 +48,7 @@ const createAppointment = async (token, overrides = {}) => {
     ...overrides,
   });
   assert.equal(status, 201, 'create appointment');
+  createdIds.push(body.appointment.id);
   return body.appointment;
 };
 
@@ -183,6 +185,17 @@ check('student cannot process → 403', async () => {
   assert.equal(r.status, 403);
 });
 
+// Deletes every appointment this run created (any status), so checks never leave test data
+// in the lists the client sees. Goes straight to the database because processed
+// appointments cannot be deleted through the API.
+const removeCreatedAppointments = async () => {
+  if (createdIds.length === 0) return;
+  require('dotenv').config({ quiet: true });
+  const pool = require('./supabase/src/config/db.js');
+  await pool.query('DELETE FROM appointments WHERE id = ANY($1)', [createdIds]);
+  await pool.end();
+};
+
 const main = async () => {
   let failed = 0;
   for (const { name, fn } of checks) {
@@ -194,6 +207,7 @@ const main = async () => {
       console.log(`FAIL ${name}: ${error.message}`);
     }
   }
+  await removeCreatedAppointments();
   console.log(`\n${checks.length - failed}/${checks.length} passed`);
   process.exit(failed ? 1 : 0);
 };
