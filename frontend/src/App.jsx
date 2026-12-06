@@ -4,6 +4,7 @@ import StudentDashboard from './pages/StudentDashboard.jsx';
 import AppointmentForm from './pages/AppointmentForm.jsx';
 import AppointmentDetails from './pages/AppointmentDetails.jsx';
 import AdminDashboard from './pages/AdminDashboard.jsx';
+import ProfilePage from './pages/ProfilePage.jsx';
 import RequireRole from './components/RequireRole.jsx';
 
 function App() {
@@ -39,6 +40,14 @@ function App() {
         element={
           <RequireRole role="student">
             <AppointmentForm />
+          </RequireRole>
+        }
+      />
+      <Route
+        path="/profile"
+        element={
+          <RequireRole role="student">
+            <ProfilePage />
           </RequireRole>
         }
       />

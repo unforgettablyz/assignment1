@@ -25,9 +25,17 @@ function Header() {
         </Link>
         {user && (
           <div className="flex items-center gap-3 text-sm">
-            <span className="hidden sm:inline">
-              {user.name} <span className="text-teal-200">({user.role})</span>
-            </span>
+            {user.role === 'student' ? (
+              // FB-02: the student's name opens their profile (visible on phones too)
+              <Link to="/profile" title="My profile" className="hover:underline">
+                {user.name}
+                <span className="hidden text-teal-200 sm:inline"> ({user.role})</span>
+              </Link>
+            ) : (
+              <span className="hidden sm:inline">
+                {user.name} <span className="text-teal-200">({user.role})</span>
+              </span>
+            )}
             <button
               type="button"
               onClick={handleLogout}
