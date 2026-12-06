@@ -133,7 +133,7 @@ Feedback logged as `FB-01` to `FB-xx` (see [section 6](#6-feedback-log)). This f
 ### Version 2 — Refined prototype (v0.2)
 
 **Weeks:** 7–9
-**Status:** Built, awaiting release tag and Meeting 2
+**Status:** Released as tag `v0.2`; reviewed at Meeting 2
 
 **Goal:** Evolve Version 1 into a system that covers all five FRs, and apply the changes the client asked for in Meeting 1.
 
@@ -151,34 +151,35 @@ Feedback logged as `FB-01` to `FB-xx` (see [section 6](#6-feedback-log)). This f
 - [x] FR5 admin approve/reject
 - [x] Processed appointments are read-only
 - [x] Meeting 1 feedback applied: FB-01
-- [ ] [Release checklist](#12-release-checklist-every-version) passed and tagged `v0.2`
+- [x] [Release checklist](#12-release-checklist-every-version) passed and tagged `v0.2`
 
 **Client meeting 2:** _date_
-Feedback logged as `FB-xx` to `FB-xx`. This feedback decides the refinements in Version 3.
+Feedback logged as `FB-02` to `FB-04` (see [section 6](#6-feedback-log)). This feedback decides the refinements in Version 3.
 
 ---
 
 ### Version 3 — Final system (v0.3)
 
 **Weeks:** 10–12
-**Status:** Planned
+**Status:** Built, awaiting release tag and Meeting 3
 
-**Goal:** Refine Version 2 into the final system. Focus on usability, validation and testing, not new features.
+**Goal:** Refine Version 2 into the final system, applying the changes the client asked for in Meeting 2, with stronger validation and testing.
 
 **What is built:**
 
 | Area | Work |
 | --- | --- |
-| Backend | Stronger input validation (e.g. no past dates), clearer error messages |
-| Frontend | Usability improvements and form validation messages |
-| Testing | Final testing of FR1–FR5 and all business rules |
+| Database | `users.student_no` and `users.faculty`; seed data with Sanrio-named students in UPSI faculties |
+| Backend | `/api/auth/me` returns student number and faculty; admin list returns them and sorts with `?sort=`; preferred dates cannot be in the past |
+| Frontend | `ProfilePage` (`/profile`), opened from the student's name in `Header`; student ID and faculty on admin rows; "Sort by" on the admin list; date input blocks past dates |
+| Testing | `npm test` extended to 31 checks covering FR1–FR5, FB-01 to FB-04 and the past-date rule |
 | Process | Software Process Improvement activity applied |
-| Feedback | Changes from Meeting 2 |
+| Feedback | FB-02 profile, FB-03 student details for the admin, FB-04 admin sorting |
 
 **Checklist:**
-- [ ] Meeting 2 feedback applied: _list FB IDs_
-- [ ] Input validation and usability improvements
-- [ ] Final testing of FR1–FR5
+- [x] Meeting 2 feedback applied: FB-02, FB-03, FB-04
+- [x] Input validation and usability improvements
+- [x] Final testing of FR1–FR5
 - [ ] Software Process Improvement activity applied
 - [ ] [Release checklist](#12-release-checklist-every-version) passed and tagged `v0.3`
 
@@ -194,6 +195,9 @@ This log records what the client said at each meeting and which version addresse
 | ID | Meeting | Feedback | Priority | Target version | Status |
 | --- | --- | --- | --- | --- | --- |
 | FB-01 | 1 | Show appointments as a list, not cards, most recently submitted on top | High | v0.2 | Done |
+| FB-02 | 2 | Students can view their own profile | High | v0.3 | Done |
+| FB-03 | 2 | Admin sees name, student ID and faculty of the student who made each appointment | High | v0.3 | Done |
+| FB-04 | 2 | Admin can sort appointments by date (submitted or appointment date), student ID or faculty | Medium | v0.3 | Done |
 
 **Status values:** Open, In progress, Done.
 
@@ -289,6 +293,7 @@ counselling-appointment-system/
         │   ├── StudentDashboard.jsx
         │   ├── AppointmentForm.jsx
         │   ├── AppointmentDetails.jsx
+        │   ├── ProfilePage.jsx
         │   └── AdminDashboard.jsx
         └── components/
             ├── Header.jsx
@@ -346,6 +351,8 @@ All tables use `CREATE TABLE IF NOT EXISTS`. `users` is created before `appointm
 | email | VARCHAR(150) NOT NULL | Stored trimmed and lowercase; `CONSTRAINT unique_users_email UNIQUE (email)` |
 | password_hash | VARCHAR(255) NOT NULL | bcrypt hash (cost 12), never returned by the API |
 | role | VARCHAR(20) NOT NULL DEFAULT 'student' | `student` or `admin` |
+| student_no | VARCHAR(20) | UPSI matric number, e.g. `D20231000001`; unique index `unique_users_student_no`; `NULL` for admins (v0.3) |
+| faculty | VARCHAR(150) | Full faculty name, e.g. `Fakulti Komputeran dan Meta-Teknologi`; `NULL` for admins (v0.3) |
 | created_at | TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP | |
 | updated_at | TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP | |
 
@@ -374,7 +381,7 @@ The two foreign keys both point to `users`, so they are named by their column (`
 
 ### 9.4 Seed data (`seed.sql`)
 
-Seed data uses readable IDs (`usr_01`, `apt_01`), inserts `users` before `appointments`, and ends each `INSERT` with `ON CONFLICT DO NOTHING`, so it can run twice without errors.
+Seed data uses readable IDs (`usr_01`, `apt_01`), inserts `users` before `appointments`, and ends each `INSERT` with `ON CONFLICT (id) DO UPDATE`, so it can run twice without errors and re-running it restores the demo data. Rows created by the app (`apt_<uuid>`) are never touched. `init.sql` adds the v0.3 columns with `ADD COLUMN IF NOT EXISTS`, so an existing database upgrades by rerunning `node init-db.js` and the seed, without a reset.
 
 Password hashes are generated once and pasted into `seed.sql`:
 
@@ -384,13 +391,21 @@ node -e "console.log(require('bcryptjs').hashSync('Password123', 12))"
 
 **Test accounts (testing only):**
 
-| ID | Name | Email | Password | Role |
-| --- | --- | --- | --- | --- |
-| usr_01 | Test Student | student@test.edu.my | Password123 | student |
-| usr_02 | Test Student 2 | student2@test.edu.my | Password123 | student |
-| usr_03 | Test Admin | admin@test.edu.my | Password123 | admin |
+Every account's password is `Password123`. Students are Sanrio characters in UPSI faculties.
 
-The seed also includes sample appointments in each status (`Pending`, `Approved`, `Rejected`), to test the read-only rule. Each has a different `created_at` (1 to 5 days ago), so the newest-first order is visible.
+| ID | Name | Email | Student no | Faculty | Role |
+| --- | --- | --- | --- | --- | --- |
+| usr_01 | Hello Kitty | student@test.edu.my | D20231000001 | Fakulti Komputeran dan Meta-Teknologi | student |
+| usr_02 | My Melody | student2@test.edu.my | D20231000002 | Fakulti Bahasa dan Komunikasi | student |
+| usr_03 | Gudetama | admin@test.edu.my | — | — | admin |
+| usr_04 | Kuromi | kuromi@test.edu.my | D20221000004 | Fakulti Muzik dan Seni Persembahan | student |
+| usr_05 | Cinnamoroll | cinnamoroll@test.edu.my | D20221000005 | Fakulti Sains dan Matematik | student |
+| usr_06 | Pompompurin | pompompurin@test.edu.my | D20241000006 | Fakulti Pengurusan dan Ekonomi | student |
+| usr_07 | Pochacco | pochacco@test.edu.my | D20241000007 | Fakulti Sains Sukan dan Kejurulatihan | student |
+| usr_08 | Keroppi | keroppi@test.edu.my | D20231000008 | Fakulti Pembangunan Manusia | student |
+| usr_09 | Badtz-Maru | badtzmaru@test.edu.my | D20221000009 | Fakulti Seni, Kelestarian dan Industri Kreatif | student |
+
+The seed also includes 12 sample appointments: one Approved and one Rejected (to test the read-only rule) and ten Pending across most faculties. Preferred dates are relative to today (`CURRENT_DATE + n`), and submitted times are staggered, so the submitted order, appointment-date order, student-ID order and faculty order all differ and each admin sort is visible.
 
 ### 9.5 API endpoints
 
@@ -404,7 +419,7 @@ Base URL: `http://localhost:8000/api`
 | --- | --- | --- | --- | --- | --- |
 | POST | `/login` | `{ email, password }` | `200 { user, token }` | No | 1 |
 | POST | `/logout` | — | `200 { message }`; client discards the token | No | 1 |
-| GET | `/me` | Bearer token | `200 { user }` | Yes | 1 |
+| GET | `/me` | Bearer token | `200 { user }` with `id, name, email, role, student_no, faculty` (the student profile, FB-02) | Yes | 1, 3 |
 
 A wrong email or wrong password returns the same message: `Invalid email or password` (`401`).
 
@@ -422,8 +437,20 @@ A wrong email or wrong password returns the same message: `Invalid email or pass
 
 | Method | Path | Request (before auth) | Success response | FR | Version |
 | --- | --- | --- | --- | --- | --- |
-| GET | `/` | `?status=Pending` (optional filter) | `200 { appointments }`, each with `student_name` (via `JOIN`), newest submission first | — | 1 |
+| GET | `/` | `?status=Pending` (optional filter), `?sort=` (optional, see below) | `200 { appointments }`, each with `student_name`, `student_no` and `faculty` (via `JOIN`) | FB-03, FB-04 | 1, 3 |
 | PATCH | `/:id/process` | `{ admin_id, decision }` where `decision` is `Approved` or `Rejected` | `200 { message, appointment }` | FR5 | 2 |
+
+**Admin sort keys (FB-04).** `sort` only selects one of these fixed `ORDER BY` strings in `ADMIN_SORTS`; user input never reaches the SQL. Missing or empty means `submitted_desc`; anything else returns `400`.
+
+| `sort` | Order |
+| --- | --- |
+| `submitted_desc` (default) | Newest submission first |
+| `submitted_asc` | Oldest submission first |
+| `preferred_date` | Soonest appointment date and time first |
+| `student_no` | Student ID A–Z |
+| `faculty` | Faculty A–Z |
+
+Ties are always broken by newest submission first.
 
 ### 9.6 How the business rules are enforced
 
@@ -436,6 +463,7 @@ A wrong email or wrong password returns the same message: `Invalid email or pass
 | Process only once | One atomic statement: `UPDATE ... SET status = $1, processed_by = $2, processed_at = NOW(), updated_at = NOW() WHERE id = $3 AND status = 'Pending' RETURNING ...`. No row returned → `404` or `400` |
 | Only admins process | `requireAdmin` middleware checks `req.user.role === 'admin'`, otherwise `403` |
 | Valid input | Required fields checked; `decision` must be `Approved` or `Rejected`; `purpose_category` must be in the allowed list; strings trimmed |
+| No past dates (v0.3) | `preferred_date` before today in Malaysia (`Asia/Kuala_Lumpur`) returns `400 preferred_date cannot be in the past`. On update, only a **changed** date is checked, so a Pending appointment whose date has passed can still have its time or purpose edited |
 
 ### 9.7 Responses and status codes
 
@@ -512,7 +540,7 @@ axiosInstance → service → page (state) → component (props)
 | `getAppointmentById(id)` | `GET /appointments/:id` | 2 |
 | `updateAppointment(id, data)` | `PATCH /appointments/:id` | 2 |
 | `deleteAppointment(id)` | `DELETE /appointments/:id` | 2 |
-| `getAdminAppointments(status)` | `GET /admin-appointments?status=` | 1 |
+| `getAdminAppointments(status, sort)` | `GET /admin-appointments?status=&sort=` | 1, 3 |
 | `processAppointment(id, decision)` | `PATCH /admin-appointments/:id/process` | 2 |
 
 Pages read the list property the API really returns: `data.appointments` for lists and `data.appointment` for one record. Fields stay in `snake_case`, e.g. `appointment.preferred_date`.
@@ -535,7 +563,8 @@ All routes are defined in `App.jsx`. The **Version** column shows when each page
 | `/appointments/new` | `AppointmentForm` | Student | Add appointment | FR2 | 1 |
 | `/appointments/:id` | `AppointmentDetails` | Student | View one appointment; edit and delete if Pending | FR3 | 2 |
 | `/appointments/:id/edit` | `AppointmentForm` | Student | Update a Pending appointment | FR4 | 2 |
-| `/admin` | `AdminDashboard` | Admin | List Pending appointments (v1); approve or reject (v2) | FR5 | 1–2 |
+| `/profile` | `ProfilePage` | Student | View own name, student ID, faculty and email (read-only) | FB-02 | 3 |
+| `/admin` | `AdminDashboard` | Admin | List Pending appointments (v1); approve or reject (v2); student ID, faculty and sort (v3) | FR5, FB-03, FB-04 | 1–3 |
 
 - Logout (FR1) is a button in `Header`. It calls `authService.logout()`, then `clearAuth()`, then navigates to `/login`.
 - `AppointmentForm` uses `<input type="date">` and `<input type="time">`, which give `YYYY-MM-DD` and `HH:MM`, the same formats the backend expects. The purpose dropdown uses the same category list as the backend.
@@ -545,11 +574,11 @@ All routes are defined in `App.jsx`. The **Version** column shows when each page
 
 | Component | Props | Purpose |
 | --- | --- | --- |
-| `Header` | — | App name, logged-in user's name, logout button (reads `useAuthStore`) |
+| `Header` | — | App name, logged-in user's name (a link to `/profile` for students), logout button (reads `useAuthStore`) |
 | `Footer` | — | App name and short description |
 | `AppointmentRow` | `appointment` | Student list row: category, date, time, status, submitted time, link to details |
 | `AppointmentRowSkeleton` | — | Same shape as a row, with `animate-pulse` |
-| `AdminAppointmentRow` | `appointment`, `onApprove`, `onReject`, `busy` | Admin list row with student name, submitted time and Approve/Reject buttons (disabled while `busy`) |
+| `AdminAppointmentRow` | `appointment`, `onApprove`, `onReject`, `busy` | Admin list row with student name, student ID, faculty, submitted time and Approve/Reject buttons (disabled while `busy`) |
 | `StatusBadge` | `status` | Amber for Pending, green for Approved, red for Rejected |
 | `RequireRole` | `role`, `children` | Redirects to `/login` if not logged in, or to the user's own home if the role is wrong |
 | `ErrorBoundary` | `children`, `fallback?` | Class component; wraps the whole app and each card in a list |
@@ -559,7 +588,8 @@ All routes are defined in `App.jsx`. The **Version** column shows when each page
 ### 10.6 UI rules
 
 - Every data page handles four states: **loading**, **error**, **empty** and **data**. Lists show skeleton rows; the details page shows a spinner.
-- Lists are one bordered stack of full-width rows (FB-01), in the order the API returns: newest submission first. Pages do not re-sort.
+- Lists are one bordered stack of full-width rows (FB-01), in the order the API returns: newest submission first by default. The admin chooses a sort in the page; the API performs it (FB-04). Pages never sort in the browser.
+- Date inputs use `min` so past dates cannot be picked; when editing, an appointment's existing past date stays allowed.
 - Every data-fetching `useEffect` has a dependency array and an `ignore` cleanup flag.
 - Edit and delete buttons appear only on `Pending` appointments. Approved and Rejected appointments are read-only.
 - Delete, approve and reject ask for confirmation with `window.confirm` first.
@@ -692,7 +722,7 @@ curl "http://localhost:8000/api/appointments?student_id=usr_01"
 
 # FR2 Add appointment
 curl -X POST http://localhost:8000/api/appointments -H "Content-Type: application/json" \
-  -d '{"student_id":"usr_01","preferred_date":"2026-12-01","preferred_time":"10:00","purpose_category":"Academic"}'
+  -d '{"student_id":"usr_01","preferred_date":"2027-01-15","preferred_time":"10:00","purpose_category":"Academic"}'
 
 # FR4 Update Pending appointment
 curl -X PATCH http://localhost:8000/api/appointments/apt_01 -H "Content-Type: application/json" \
