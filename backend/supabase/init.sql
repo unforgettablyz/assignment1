@@ -4,10 +4,18 @@ CREATE TABLE IF NOT EXISTS users (
   email VARCHAR(150) NOT NULL,
   password_hash VARCHAR(255) NOT NULL,
   role VARCHAR(20) NOT NULL DEFAULT 'student',
+  student_no VARCHAR(20),
+  faculty VARCHAR(150),
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   CONSTRAINT unique_users_email UNIQUE (email)
 );
+
+-- v0.3 (FB-02, FB-03): student number and faculty; NULL for admins.
+-- Repeated here so an existing v0.2 database upgrades without a reset.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS student_no VARCHAR(20);
+ALTER TABLE users ADD COLUMN IF NOT EXISTS faculty VARCHAR(150);
+CREATE UNIQUE INDEX IF NOT EXISTS unique_users_student_no ON users (student_no);
 
 CREATE TABLE IF NOT EXISTS appointments (
   id VARCHAR(100) PRIMARY KEY,
