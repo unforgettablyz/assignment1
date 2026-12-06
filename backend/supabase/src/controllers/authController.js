@@ -40,11 +40,11 @@ exports.logout = async (req, res, next) => {
   }
 };
 
-// GET /api/auth/me
+// GET /api/auth/me — also the student's profile (FB-02); student_no and faculty are null for admins
 exports.me = async (req, res, next) => {
   try {
     const result = await pool.query(
-      'SELECT id, name, email, role FROM users WHERE id = $1',
+      'SELECT id, name, email, role, student_no, faculty FROM users WHERE id = $1',
       [req.user.sub]
     );
 

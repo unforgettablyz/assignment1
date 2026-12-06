@@ -185,6 +185,27 @@ check('student cannot process → 403', async () => {
   assert.equal(r.status, 403);
 });
 
+// ---------- FB-02: profile ----------
+
+check('student /me includes student_no and faculty', async () => {
+  const t = await login('student@test.edu.my');
+  const { status, body } = await api('GET', '/auth/me', t);
+  assert.equal(status, 200);
+  assert.equal(body.user.id, 'usr_01');
+  assert.equal(body.user.name, 'Hello Kitty');
+  assert.equal(body.user.student_no, 'D20231000001');
+  assert.equal(body.user.faculty, 'Fakulti Komputeran dan Meta-Teknologi');
+  assert.equal(body.user.password_hash, undefined);
+});
+
+check('admin /me has null student_no and faculty', async () => {
+  const a = await login('admin@test.edu.my');
+  const { body } = await api('GET', '/auth/me', a);
+  assert.equal(body.user.role, 'admin');
+  assert.equal(body.user.student_no, null);
+  assert.equal(body.user.faculty, null);
+});
+
 // Deletes every appointment this run created (any status), so checks never leave test data
 // in the lists the client sees. Goes straight to the database because processed
 // appointments cannot be deleted through the API.
