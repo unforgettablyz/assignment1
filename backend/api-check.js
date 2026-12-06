@@ -1,9 +1,15 @@
 // API checks for the running backend. Usage: start the server (npm start), then npm test.
 // Uses only Node built-ins (fetch, assert). Creates its own appointments, so it can run repeatedly.
 const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
 
 const BASE_URL = 'http://localhost:8000/api';
 const PASSWORD = 'Password123';
+
+// The Malaysia date n days from today as YYYY-MM-DD (the server's "today" for the past-date rule).
+const daysFromToday = (n) =>
+  new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kuala_Lumpur' })
+    .format(new Date(Date.now() + n * 24 * 60 * 60 * 1000));
 
 const checks = [];
 const tokens = {};
@@ -42,7 +48,7 @@ const login = async (email) => {
 
 const createAppointment = async (token, overrides = {}) => {
   const { status, body } = await api('POST', '/appointments', token, {
-    preferred_date: '2026-12-10',
+    preferred_date: daysFromToday(10),
     preferred_time: '10:00',
     purpose_category: 'Academic',
     ...overrides,
@@ -56,8 +62,8 @@ const createAppointment = async (token, overrides = {}) => {
 
 check('student list is newest submission first', async () => {
   const t = await login('student@test.edu.my');
-  const first = await createAppointment(t, { preferred_date: '2026-12-31' });
-  const second = await createAppointment(t, { preferred_date: '2026-12-01' });
+  const first = await createAppointment(t, { preferred_date: daysFromToday(30) });
+  const second = await createAppointment(t, { preferred_date: daysFromToday(1) });
   const { status, body } = await api('GET', '/appointments', t);
   assert.equal(status, 200);
   assert.equal(body.appointments[0].id, second.id);
@@ -67,7 +73,7 @@ check('student list is newest submission first', async () => {
 check('admin list is newest submission first', async () => {
   const s = await login('student2@test.edu.my');
   const a = await login('admin@test.edu.my');
-  const created = await createAppointment(s, { preferred_date: '2026-12-02' });
+  const created = await createAppointment(s, { preferred_date: daysFromToday(2) });
   const { body } = await api('GET', '/admin-appointments?status=Pending', a);
   assert.equal(body.appointments[0].id, created.id);
 });
@@ -300,6 +306,71 @@ check('unknown sort → 400', async () => {
 check('student cannot list admin appointments with sort → 403', async () => {
   const s = await login('student@test.edu.my');
   assert.equal((await api('GET', '/admin-appointments?sort=faculty', s)).status, 403);
+});
+
+// ---------- v0.3: past-date rule ----------
+
+const PAST_DATE = 'preferred_date cannot be in the past';
+
+// Inserts a Pending appointment dated yesterday (Malaysia) straight into the database, because
+// the API refuses it. Not CURRENT_DATE: the database runs in UTC, which is a day behind
+// Malaysia between midnight and 08:00.
+const insertPastPending = async () => {
+  const id = `apt_${crypto.randomUUID()}`;
+  await getPool().query(
+    `INSERT INTO appointments (id, student_id, preferred_date, preferred_time, purpose_category)
+     VALUES ($1, 'usr_01', $2, '10:00', 'Academic')`,
+    [id, daysFromToday(-1)]
+  );
+  createdIds.push(id);
+  return id;
+};
+
+check('create with yesterday → 400', async () => {
+  const t = await login('student@test.edu.my');
+  const r = await api('POST', '/appointments', t, {
+    preferred_date: daysFromToday(-1),
+    preferred_time: '10:00',
+    purpose_category: 'Academic',
+  });
+  if (r.status === 201) createdIds.push(r.body.appointment.id);
+  assert.equal(r.status, 400);
+  assert.equal(r.body.message, PAST_DATE);
+});
+
+check('create with today → 201', async () => {
+  const t = await login('student@test.edu.my');
+  const c = await createAppointment(t, { preferred_date: daysFromToday(0) });
+  assert.equal(c.preferred_date, daysFromToday(0));
+});
+
+check('PATCH future appointment to yesterday → 400', async () => {
+  const t = await login('student@test.edu.my');
+  const c = await createAppointment(t);
+  const r = await api('PATCH', `/appointments/${c.id}`, t, { preferred_date: daysFromToday(-1) });
+  assert.equal(r.status, 400);
+  assert.equal(r.body.message, PAST_DATE);
+});
+
+check('PATCH past-dated Pending keeping its date → 200', async () => {
+  const t = await login('student@test.edu.my');
+  const id = await insertPastPending();
+  const { body } = await api('GET', `/appointments/${id}`, t);
+  const r = await api('PATCH', `/appointments/${id}`, t, {
+    preferred_date: body.appointment.preferred_date,
+    preferred_time: '15:00',
+    purpose_category: 'Career',
+  });
+  assert.equal(r.status, 200);
+  assert.equal(r.body.appointment.preferred_time, '15:00');
+});
+
+check('PATCH past-dated Pending to another past date → 400', async () => {
+  const t = await login('student@test.edu.my');
+  const id = await insertPastPending();
+  const r = await api('PATCH', `/appointments/${id}`, t, { preferred_date: daysFromToday(-2) });
+  assert.equal(r.status, 400);
+  assert.equal(r.body.message, PAST_DATE);
 });
 
 // Direct database access, opened only when a check or the cleanup needs it.

@@ -51,6 +51,12 @@ const validateAppointmentFields = ({ preferredDate, preferredTime, purposeCatego
   return null;
 };
 
+// Today's date in Malaysia as YYYY-MM-DD. Validated dates compare correctly as strings.
+const todayInMalaysia = () =>
+  new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kuala_Lumpur' }).format(new Date());
+
+const PAST_DATE = { message: 'preferred_date cannot be in the past' };
+
 // Loads one appointment owned by the student, or null if it does not exist or is not theirs.
 const loadOwnAppointment = async (id, studentId) => {
   const result = await pool.query(
@@ -106,6 +112,9 @@ exports.createAppointment = async (req, res, next) => {
     const invalid = validateAppointmentFields({ preferredDate, preferredTime, purposeCategory });
     if (invalid) {
       return res.status(400).json({ message: invalid });
+    }
+    if (preferredDate < todayInMalaysia()) {
+      return res.status(400).json(PAST_DATE);
     }
 
     const id = `apt_${crypto.randomUUID()}`;
@@ -170,6 +179,15 @@ exports.updateAppointment = async (req, res, next) => {
     }
     if (existing.status !== 'Pending') {
       return res.status(400).json(NOT_PENDING_CHANGE);
+    }
+    // Only a changed date must not be in the past, so a Pending appointment whose date has
+    // passed can still have its time or purpose edited.
+    if (
+      preferredDate &&
+      preferredDate !== existing.preferred_date &&
+      preferredDate < todayInMalaysia()
+    ) {
+      return res.status(400).json(PAST_DATE);
     }
 
     const result = await pool.query(
