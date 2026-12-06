@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import Header from '../components/Header.jsx';
 import Footer from '../components/Footer.jsx';
 import { appointmentService, PURPOSE_CATEGORIES } from '../services/appointmentService.js';
+import { todayLocalIso } from '../utils/format.js';
 
 const PROCESSED_MESSAGE = 'This appointment has been processed and can no longer be changed.';
 
@@ -22,6 +23,8 @@ function AppointmentFormContent({ id }) {
     purpose_category: '',
   });
   const [status, setStatus] = useState('Pending');
+  // The date the appointment had when loaded (edit mode); it may already be in the past.
+  const [originalDate, setOriginalDate] = useState('');
   const [loading, setLoading] = useState(isEdit);
   const [loadError, setLoadError] = useState('');
   const [error, setError] = useState('');
@@ -41,6 +44,7 @@ function AppointmentFormContent({ id }) {
             purpose_category: appointment.purpose_category,
           });
           setStatus(appointment.status);
+          setOriginalDate(appointment.preferred_date);
         }
       } catch (err) {
         if (!ignore) {
@@ -83,6 +87,10 @@ function AppointmentFormContent({ id }) {
       setSaving(false);
     }
   };
+
+  // No past dates, except that an edit may keep an appointment's existing past date.
+  const today = todayLocalIso();
+  const minDate = originalDate && originalDate < today ? originalDate : today;
 
   const backLink = isEdit ? `/appointments/${id}` : '/';
   const backLabel = isEdit ? '← Back to appointment' : '← Back to my appointments';
@@ -132,6 +140,7 @@ function AppointmentFormContent({ id }) {
               name="preferred_date"
               type="date"
               required
+              min={minDate}
               value={form.preferred_date}
               onChange={handleChange}
               className={inputClasses}
