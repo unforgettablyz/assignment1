@@ -4,11 +4,13 @@ import Footer from '../components/Footer.jsx';
 import AdminAppointmentRow from '../components/AdminAppointmentRow.jsx';
 import AppointmentRowSkeleton from '../components/AppointmentRowSkeleton.jsx';
 import ErrorBoundary from '../components/ErrorBoundary.jsx';
-import { appointmentService } from '../services/appointmentService.js';
+import { appointmentService, ADMIN_SORT_OPTIONS } from '../services/appointmentService.js';
 
-// Pending appointments, newest submission first (FB-01). Approve/reject: FR5.
+// Pending appointments in the order the admin picks (FB-04, sorted by the API);
+// newest submission first by default (FB-01). Approve/reject: FR5.
 function AdminDashboard() {
   const [appointments, setAppointments] = useState([]);
+  const [sort, setSort] = useState('submitted_desc');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [busyId, setBusyId] = useState(null);
@@ -19,7 +21,7 @@ function AdminDashboard() {
 
     const load = async () => {
       try {
-        const data = await appointmentService.getAdminAppointments('Pending');
+        const data = await appointmentService.getAdminAppointments('Pending', sort);
         if (!ignore) setAppointments(data.appointments);
       } catch (err) {
         if (!ignore) setError(err.response?.data?.message || 'Unable to load appointments.');
@@ -32,7 +34,14 @@ function AdminDashboard() {
     return () => {
       ignore = true;
     };
-  }, []);
+  }, [sort]);
+
+  // Show skeleton rows while the list reloads in the new order.
+  const handleSortChange = (event) => {
+    setLoading(true);
+    setError('');
+    setSort(event.target.value);
+  };
 
   const handleProcess = async (id, decision) => {
     const verb = decision === 'Approved' ? 'Approve' : 'Reject';
@@ -54,7 +63,24 @@ function AdminDashboard() {
     <div className="flex min-h-screen flex-col bg-gray-50">
       <Header />
       <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-8">
-        <h1 className="mb-6 text-2xl font-semibold text-gray-900">Pending appointments</h1>
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+          <h1 className="text-2xl font-semibold text-gray-900">Pending appointments</h1>
+          <label className="flex items-center gap-2 text-sm text-gray-700">
+            Sort by
+            <select
+              value={sort}
+              onChange={handleSortChange}
+              disabled={loading}
+              className="rounded-md border border-gray-300 bg-white px-3 py-2 focus:border-teal-600 focus:outline-none focus:ring-1 focus:ring-teal-600 disabled:opacity-60"
+            >
+              {ADMIN_SORT_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
 
         {loading && (
           <ul className="divide-y divide-gray-200 overflow-hidden rounded-lg border border-gray-200 bg-white shadow-sm">

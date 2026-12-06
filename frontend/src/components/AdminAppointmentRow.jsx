@@ -1,14 +1,23 @@
 import StatusBadge from './StatusBadge.jsx';
 import { formatDate, formatDateTime } from '../utils/format.js';
 
-// FB-01 list row for the admin. Approve/reject buttons (FR5) show when handlers are given.
+// FB-01 list row for the admin, with the student's ID and faculty (FB-03).
+// Approve/reject buttons (FR5) show when handlers are given.
 function AdminAppointmentRow({ appointment, onApprove, onReject, busy }) {
   return (
     <div className="px-4 py-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="font-semibold text-gray-900">{appointment.student_name}</p>
+        <p className="font-semibold text-gray-900">
+          {appointment.student_name}
+          {appointment.student_no && (
+            <span className="font-normal text-gray-500"> · {appointment.student_no}</span>
+          )}
+        </p>
         <StatusBadge status={appointment.status} />
       </div>
+      {appointment.faculty && (
+        <p className="text-sm text-gray-600">{appointment.faculty}</p>
+      )}
       <p className="mt-1 text-gray-700">
         <span className="font-medium text-teal-700">{appointment.purpose_category}</span>
         {' · '}
