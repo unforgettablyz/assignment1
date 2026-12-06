@@ -206,15 +206,120 @@ check('admin /me has null student_no and faculty', async () => {
   assert.equal(body.user.faculty, null);
 });
 
+// ---------- FB-03, FB-04: admin details and sort ----------
+
+const adminList = async (sort) => {
+  const a = await login('admin@test.edu.my');
+  const q = sort === undefined ? '' : `&sort=${encodeURIComponent(sort)}`;
+  const r = await api('GET', `/admin-appointments?status=Pending${q}`, a);
+  assert.equal(r.status, 200, `sort=${sort}`);
+  return r.body.appointments;
+};
+
+// ok(prev, next) must be true for every consecutive pair
+const assertOrdered = (rows, ok, label) => {
+  for (let i = 1; i < rows.length; i += 1) {
+    assert.ok(ok(rows[i - 1], rows[i]), `${label}: ${rows[i - 1].id} before ${rows[i].id}`);
+  }
+};
+
+const newer = (p, n) => new Date(p.created_at) >= new Date(n.created_at);
+
+// Asserts rows are grouped by key in groupOrder, newest submission first within each group.
+const assertGrouped = (rows, key, groupOrder, label) => {
+  const seen = [];
+  for (const row of rows) {
+    if (seen[seen.length - 1] !== row[key]) seen.push(row[key]);
+  }
+  assert.deepEqual(seen, groupOrder, `${label}: groups contiguous and in order`);
+  assertOrdered(rows, (p, n) => p[key] !== n[key] || newer(p, n), `${label} tie-break`);
+};
+
+check('admin rows include student_name, student_no, faculty', async () => {
+  const row = (await adminList()).find((r) => r.id === 'apt_06');
+  assert.ok(row, 'apt_06 in Pending list');
+  assert.equal(row.student_name, 'Kuromi');
+  assert.equal(row.student_no, 'D20221000004');
+  assert.equal(row.faculty, 'Fakulti Muzik dan Seni Persembahan');
+});
+
+check('default and submitted_desc are newest first', async () => {
+  assertOrdered(await adminList(), newer, 'default');
+  assertOrdered(await adminList('submitted_desc'), newer, 'submitted_desc');
+});
+
+check('empty sort → default order', async () => {
+  const ids = (rows) => rows.map((r) => r.id);
+  assert.deepEqual(ids(await adminList('')), ids(await adminList('submitted_desc')));
+});
+
+check('submitted_asc is oldest first', async () => {
+  assertOrdered(await adminList('submitted_asc'), (p, n) => newer(n, p), 'submitted_asc');
+});
+
+check('preferred_date is soonest first', async () => {
+  const rows = await adminList('preferred_date');
+  assertOrdered(rows, (p, n) => {
+    const a = `${p.preferred_date} ${p.preferred_time}`;
+    const b = `${n.preferred_date} ${n.preferred_time}`;
+    return a < b || (a === b && newer(p, n));
+  }, 'preferred_date');
+});
+
+check('sort=student_no groups by student, newest first within', async () => {
+  const rows = await adminList('student_no');
+  const order = [...new Set(rows.map((r) => r.student_no))].sort();
+  assertGrouped(rows, 'student_no', order, 'student_no');
+  const kuromi = rows.map((r) => r.id).filter((id) => id === 'apt_06' || id === 'apt_12');
+  const at = rows.findIndex((r) => r.id === 'apt_06');
+  assert.deepEqual(kuromi, ['apt_06', 'apt_12']);
+  assert.equal(rows[at + 1].id, 'apt_12', 'Kuromi rows adjacent');
+});
+
+check('sort=faculty groups by faculty, newest first within', async () => {
+  const rows = await adminList('faculty');
+  const distinct = [...new Set(rows.map((r) => r.faculty))];
+  // The database collation decides the expected order, not JavaScript string order.
+  const expected = await getPool().query(
+    'SELECT f FROM unnest($1::text[]) AS f ORDER BY f',
+    [distinct]
+  );
+  assertGrouped(rows, 'faculty', expected.rows.map((r) => r.f), 'faculty');
+});
+
+check('unknown sort → 400', async () => {
+  const a = await login('admin@test.edu.my');
+  const r = await api('GET', '/admin-appointments?status=Pending&sort=name', a);
+  assert.equal(r.status, 400);
+  assert.equal(
+    r.body.message,
+    'sort must be one of: submitted_desc, submitted_asc, preferred_date, student_no, faculty'
+  );
+});
+
+check('student cannot list admin appointments with sort → 403', async () => {
+  const s = await login('student@test.edu.my');
+  assert.equal((await api('GET', '/admin-appointments?sort=faculty', s)).status, 403);
+});
+
+// Direct database access, opened only when a check or the cleanup needs it.
+let pool;
+const getPool = () => {
+  if (!pool) {
+    require('dotenv').config({ quiet: true });
+    pool = require('./supabase/src/config/db.js');
+  }
+  return pool;
+};
+
 // Deletes every appointment this run created (any status), so checks never leave test data
 // in the lists the client sees. Goes straight to the database because processed
 // appointments cannot be deleted through the API.
 const removeCreatedAppointments = async () => {
-  if (createdIds.length === 0) return;
-  require('dotenv').config({ quiet: true });
-  const pool = require('./supabase/src/config/db.js');
-  await pool.query('DELETE FROM appointments WHERE id = ANY($1)', [createdIds]);
-  await pool.end();
+  if (createdIds.length > 0) {
+    await getPool().query('DELETE FROM appointments WHERE id = ANY($1)', [createdIds]);
+  }
+  if (pool) await pool.end();
 };
 
 const main = async () => {

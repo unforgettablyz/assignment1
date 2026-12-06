@@ -17,7 +17,19 @@ const APPOINTMENT_COLUMNS = `
   a.created_at::timestamptz AS created_at, a.updated_at::timestamptz AS updated_at
 `;
 
-const cleanString = (value) => (typeof value === 'string' ? value.trim() : '');
+// FB-04: the admin list's sort options. The `sort` query only selects a key here; these fixed
+// strings are the only text ever placed into ORDER BY. Ties fall back to newest submission.
+// Must match ADMIN_SORT_OPTIONS in frontend appointmentService.js.
+const ADMIN_SORTS = {
+  submitted_desc: 'a.created_at DESC, a.id DESC',
+  submitted_asc: 'a.created_at ASC, a.id ASC',
+  preferred_date: 'a.preferred_date ASC, a.preferred_time ASC, a.created_at DESC, a.id DESC',
+  student_no: 'u.student_no ASC NULLS LAST, a.created_at DESC, a.id DESC',
+  faculty: 'u.faculty ASC NULLS LAST, a.created_at DESC, a.id DESC',
+};
+const DEFAULT_ADMIN_SORT = 'submitted_desc';
+
+const cleanString =(value) => (typeof value === 'string' ? value.trim() : '');
 
 const isValidDate = (value) => {
   if (!DATE_PATTERN.test(value)) return false;
@@ -212,13 +224,21 @@ exports.deleteAppointment = async (req, res, next) => {
   }
 };
 
-// GET /api/admin-appointments?status=Pending — admin list with student names
+// GET /api/admin-appointments?status=Pending&sort=faculty — admin list with each student's
+// name, student number and faculty (FB-03), in the chosen order (FB-04)
 exports.getAdminAppointments = async (req, res, next) => {
   try {
-    const status = cleanString((req.query || {}).status);
+    const query = req.query || {};
+    const status = cleanString(query.status);
+    const sort = cleanString(query.sort) || DEFAULT_ADMIN_SORT;
 
     if (status && !STATUSES.includes(status)) {
       return res.status(400).json({ message: `status must be one of: ${STATUSES.join(', ')}` });
+    }
+    if (!Object.hasOwn(ADMIN_SORTS, sort)) {
+      return res.status(400).json({
+        message: `sort must be one of: ${Object.keys(ADMIN_SORTS).join(', ')}`,
+      });
     }
 
     const params = [];
@@ -229,11 +249,11 @@ exports.getAdminAppointments = async (req, res, next) => {
     }
 
     const result = await pool.query(
-      `SELECT ${APPOINTMENT_COLUMNS}, u.name AS student_name
+      `SELECT ${APPOINTMENT_COLUMNS}, u.name AS student_name, u.student_no, u.faculty
        FROM appointments a
        JOIN users u ON u.id = a.student_id
        ${where}
-       ORDER BY a.created_at DESC, a.id DESC`,
+       ORDER BY ${ADMIN_SORTS[sort]}`,
       params
     );
 
