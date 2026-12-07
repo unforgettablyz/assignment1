@@ -29,7 +29,7 @@ const ADMIN_SORTS = {
 };
 const DEFAULT_ADMIN_SORT = 'submitted_desc';
 
-const cleanString =(value) => (typeof value === 'string' ? value.trim() : '');
+const cleanString = (value) => (typeof value === 'string' ? value.trim() : '');
 
 const isValidDate = (value) => {
   if (!DATE_PATTERN.test(value)) return false;
