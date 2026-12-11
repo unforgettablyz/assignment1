@@ -25,9 +25,22 @@ const ADMIN_SORTS = {
   submitted_asc: 'a.created_at ASC, a.id ASC',
   preferred_date: 'a.preferred_date ASC, a.preferred_time ASC, a.created_at DESC, a.id DESC',
   student_no: 'u.student_no ASC NULLS LAST, a.created_at DESC, a.id DESC',
-  faculty: 'u.faculty ASC NULLS LAST, a.created_at DESC, a.id DESC',
 };
 const DEFAULT_ADMIN_SORT = 'submitted_desc';
+
+// FB-04: the admin list can be filtered to one faculty. Full names as stored in users.faculty.
+// Must match FACULTY_OPTIONS in frontend appointmentService.js.
+const UPSI_FACULTIES = [
+  'Fakulti Bahasa dan Komunikasi',
+  'Fakulti Komputeran dan Meta-Teknologi',
+  'Fakulti Muzik dan Seni Persembahan',
+  'Fakulti Pembangunan Manusia',
+  'Fakulti Pengurusan dan Ekonomi',
+  'Fakulti Sains dan Matematik',
+  'Fakulti Sains Kemanusiaan',
+  'Fakulti Sains Sukan dan Kejurulatihan',
+  'Fakulti Seni, Kelestarian dan Industri Kreatif',
+];
 
 const cleanString = (value) => (typeof value === 'string' ? value.trim() : '');
 
@@ -242,16 +255,21 @@ exports.deleteAppointment = async (req, res, next) => {
   }
 };
 
-// GET /api/admin-appointments?status=Pending&sort=faculty — admin list with each student's
-// name, student number and faculty (FB-03), in the chosen order (FB-04)
+// GET /api/admin-appointments?status=Pending&faculty=...&sort=student_no — admin list with each
+// student's name, student number and faculty (FB-03), optionally one faculty only, in the
+// chosen order (FB-04)
 exports.getAdminAppointments = async (req, res, next) => {
   try {
     const query = req.query || {};
     const status = cleanString(query.status);
+    const faculty = cleanString(query.faculty);
     const sort = cleanString(query.sort) || DEFAULT_ADMIN_SORT;
 
     if (status && !STATUSES.includes(status)) {
       return res.status(400).json({ message: `status must be one of: ${STATUSES.join(', ')}` });
+    }
+    if (faculty && !UPSI_FACULTIES.includes(faculty)) {
+      return res.status(400).json({ message: 'faculty must be one of the UPSI faculties' });
     }
     if (!Object.hasOwn(ADMIN_SORTS, sort)) {
       return res.status(400).json({
@@ -260,11 +278,16 @@ exports.getAdminAppointments = async (req, res, next) => {
     }
 
     const params = [];
-    let where = '';
+    const conditions = [];
     if (status) {
       params.push(status);
-      where = 'WHERE a.status = $1';
+      conditions.push(`a.status = $${params.length}`);
     }
+    if (faculty) {
+      params.push(faculty);
+      conditions.push(`u.faculty = $${params.length}`);
+    }
+    const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
 
     const result = await pool.query(
       `SELECT ${APPOINTMENT_COLUMNS}, u.name AS student_name, u.student_no, u.faculty

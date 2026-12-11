@@ -282,30 +282,67 @@ check('sort=student_no groups by student, newest first within', async () => {
   assert.equal(rows[at + 1].id, 'apt_12', 'Kuromi rows adjacent');
 });
 
-check('sort=faculty groups by faculty, newest first within', async () => {
-  const rows = await adminList('faculty');
-  const distinct = [...new Set(rows.map((r) => r.faculty))];
-  // The database collation decides the expected order, not JavaScript string order.
-  const expected = await getPool().query(
-    'SELECT f FROM unnest($1::text[]) AS f ORDER BY f',
-    [distinct]
-  );
-  assertGrouped(rows, 'faculty', expected.rows.map((r) => r.f), 'faculty');
-});
-
-check('unknown sort → 400', async () => {
+check('unknown sort → 400 (faculty is a filter, not a sort)', async () => {
   const a = await login('admin@test.edu.my');
-  const r = await api('GET', '/admin-appointments?status=Pending&sort=name', a);
-  assert.equal(r.status, 400);
-  assert.equal(
-    r.body.message,
-    'sort must be one of: submitted_desc, submitted_asc, preferred_date, student_no, faculty'
-  );
+  for (const sort of ['name', 'faculty']) {
+    const r = await api('GET', `/admin-appointments?status=Pending&sort=${sort}`, a);
+    assert.equal(r.status, 400, `sort=${sort}`);
+    assert.equal(
+      r.body.message,
+      'sort must be one of: submitted_desc, submitted_asc, preferred_date, student_no'
+    );
+  }
 });
 
-check('student cannot list admin appointments with sort → 403', async () => {
+// ---------- FB-04: filter by faculty ----------
+
+const FMSP = 'Fakulti Muzik dan Seni Persembahan';
+
+const adminFacultyList = async (faculty, sort) => {
+  const a = await login('admin@test.edu.my');
+  const s = sort ? `&sort=${sort}` : '';
+  const r = await api(
+    'GET',
+    `/admin-appointments?status=Pending&faculty=${encodeURIComponent(faculty)}${s}`,
+    a
+  );
+  assert.equal(r.status, 200, `faculty=${faculty}`);
+  return r.body.appointments;
+};
+
+check('faculty filter shows only that faculty', async () => {
+  const rows = await adminFacultyList(FMSP);
+  assert.ok(rows.some((r) => r.id === 'apt_06'), 'Kuromi apt_06 included');
+  assert.ok(rows.every((r) => r.faculty === FMSP), 'every row is FMSP');
+  assert.ok((await adminList()).some((r) => r.faculty !== FMSP), 'unfiltered list has others');
+});
+
+check('faculty filter keeps the chosen sort', async () => {
+  const rows = await adminFacultyList(FMSP, 'submitted_asc');
+  assert.ok(rows.length >= 2, 'Kuromi has two Pending seed rows');
+  assertOrdered(rows, (p, n) => newer(n, p), 'faculty + submitted_asc');
+});
+
+check('UPSI faculty with no appointments → empty list', async () => {
+  assert.deepEqual(await adminFacultyList('Fakulti Sains Kemanusiaan'), []);
+});
+
+check('empty faculty → all faculties', async () => {
+  const ids = (rows) => rows.map((r) => r.id);
+  assert.deepEqual(ids(await adminFacultyList('')), ids(await adminList()));
+});
+
+check('unknown faculty → 400', async () => {
+  const a = await login('admin@test.edu.my');
+  const r = await api('GET', '/admin-appointments?status=Pending&faculty=FKMT', a);
+  assert.equal(r.status, 400);
+  assert.equal(r.body.message, 'faculty must be one of the UPSI faculties');
+});
+
+check('student cannot list admin appointments with faculty → 403', async () => {
   const s = await login('student@test.edu.my');
-  assert.equal((await api('GET', '/admin-appointments?sort=faculty', s)).status, 403);
+  const r = await api('GET', `/admin-appointments?faculty=${encodeURIComponent(FMSP)}`, s);
+  assert.equal(r.status, 403);
 });
 
 // ---------- v0.3: past-date rule ----------

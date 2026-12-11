@@ -170,11 +170,11 @@ Feedback logged as `FB-02` to `FB-04` (see [section 6](#6-feedback-log)). This f
 | Area | Work |
 | --- | --- |
 | Database | `users.student_no` and `users.faculty`; seed data with Sanrio-named students in UPSI faculties |
-| Backend | `/api/auth/me` returns student number and faculty; admin list returns them and sorts with `?sort=`; preferred dates cannot be in the past |
-| Frontend | `ProfilePage` (`/profile`), opened from the student's name in `Header`; student ID and faculty on admin rows; "Sort by" on the admin list; date input blocks past dates |
-| Testing | `npm test` extended to 31 checks covering FR1–FR5, FB-01 to FB-04 and the past-date rule |
+| Backend | `/api/auth/me` returns student number and faculty; admin list returns them, filters by faculty with `?faculty=` and sorts with `?sort=`; preferred dates cannot be in the past |
+| Frontend | `ProfilePage` (`/profile`), opened from the student's name in `Header`; student ID and faculty on admin rows; "Faculty" filter and "Sort by" on the admin list; date input blocks past dates |
+| Testing | `npm test` extended to 35 checks covering FR1–FR5, FB-01 to FB-04 and the past-date rule |
 | Process | Software Process Improvement activity applied |
-| Feedback | FB-02 profile, FB-03 student details for the admin, FB-04 admin sorting |
+| Feedback | FB-02 profile, FB-03 student details for the admin, FB-04 admin faculty filter and sorting |
 
 **Checklist:**
 - [x] Meeting 2 feedback applied: FB-02, FB-03, FB-04
@@ -197,7 +197,7 @@ This log records what the client said at each meeting and which version addresse
 | FB-01 | 1 | Show appointments as a list, not cards, most recently submitted on top | High | v0.2 | Done |
 | FB-02 | 2 | Students can view their own profile | High | v0.3 | Done |
 | FB-03 | 2 | Admin sees name, student ID and faculty of the student who made each appointment | High | v0.3 | Done |
-| FB-04 | 2 | Admin can sort appointments by date (submitted or appointment date), student ID or faculty | Medium | v0.3 | Done |
+| FB-04 | 2 | Admin can sort appointments by date (submitted or appointment date) or student ID, and show only one faculty (e.g. FKMT) | Medium | v0.3 | Done |
 
 **Status values:** Open, In progress, Done.
 
@@ -405,7 +405,7 @@ Every account's password is `Password123`. Students are Sanrio characters in UPS
 | usr_08 | Keroppi | keroppi@test.edu.my | D20231000008 | Fakulti Pembangunan Manusia | student |
 | usr_09 | Badtz-Maru | badtzmaru@test.edu.my | D20221000009 | Fakulti Seni, Kelestarian dan Industri Kreatif | student |
 
-The seed also includes 12 sample appointments: one Approved and one Rejected (to test the read-only rule) and ten Pending across most faculties. Preferred dates are relative to today (`CURRENT_DATE + n`), and submitted times are staggered, so the submitted order, appointment-date order, student-ID order and faculty order all differ and each admin sort is visible.
+The seed also includes 12 sample appointments: one Approved and one Rejected (to test the read-only rule) and ten Pending across most faculties. Preferred dates are relative to today (`CURRENT_DATE + n`), and submitted times are staggered, so the submitted order, appointment-date order, and student-ID order all differ, each admin sort is visible, and most faculties have something to filter.
 
 ### 9.5 API endpoints
 
@@ -437,7 +437,7 @@ A wrong email or wrong password returns the same message: `Invalid email or pass
 
 | Method | Path | Request (before auth) | Success response | FR | Version |
 | --- | --- | --- | --- | --- | --- |
-| GET | `/` | `?status=Pending` (optional filter), `?sort=` (optional, see below) | `200 { appointments }`, each with `student_name`, `student_no` and `faculty` (via `JOIN`) | FB-03, FB-04 | 1, 3 |
+| GET | `/` | `?status=Pending` (optional filter), `?faculty=` (optional, full UPSI faculty name, see below), `?sort=` (optional, see below) | `200 { appointments }`, each with `student_name`, `student_no` and `faculty` (via `JOIN`) | FB-03, FB-04 | 1, 3 |
 | PATCH | `/:id/process` | `{ admin_id, decision }` where `decision` is `Approved` or `Rejected` | `200 { message, appointment }` | FR5 | 2 |
 
 **Admin sort keys (FB-04).** `sort` only selects one of these fixed `ORDER BY` strings in `ADMIN_SORTS`; user input never reaches the SQL. Missing or empty means `submitted_desc`; anything else returns `400`.
@@ -448,9 +448,10 @@ A wrong email or wrong password returns the same message: `Invalid email or pass
 | `submitted_asc` | Oldest submission first |
 | `preferred_date` | Soonest appointment date and time first |
 | `student_no` | Student ID A–Z |
-| `faculty` | Faculty A–Z |
 
 Ties are always broken by newest submission first.
+
+**Admin faculty filter (FB-04).** `faculty` must be one of the nine full UPSI faculty names in `UPSI_FACULTIES` (for example `Fakulti Komputeran dan Meta-Teknologi`), passed as a query parameter; anything else returns `400 faculty must be one of the UPSI faculties`. Missing or empty means all faculties. It combines with `status` and `sort`. The frontend shows each faculty by its abbreviation (FKMT, FBK, ...) from `FACULTY_OPTIONS`.
 
 ### 9.6 How the business rules are enforced
 
@@ -540,7 +541,7 @@ axiosInstance → service → page (state) → component (props)
 | `getAppointmentById(id)` | `GET /appointments/:id` | 2 |
 | `updateAppointment(id, data)` | `PATCH /appointments/:id` | 2 |
 | `deleteAppointment(id)` | `DELETE /appointments/:id` | 2 |
-| `getAdminAppointments(status, sort)` | `GET /admin-appointments?status=&sort=` | 1, 3 |
+| `getAdminAppointments(status, sort, faculty)` | `GET /admin-appointments?status=&sort=&faculty=` | 1, 3 |
 | `processAppointment(id, decision)` | `PATCH /admin-appointments/:id/process` | 2 |
 
 Pages read the list property the API really returns: `data.appointments` for lists and `data.appointment` for one record. Fields stay in `snake_case`, e.g. `appointment.preferred_date`.
@@ -564,7 +565,7 @@ All routes are defined in `App.jsx`. The **Version** column shows when each page
 | `/appointments/:id` | `AppointmentDetails` | Student | View one appointment; edit and delete if Pending | FR3 | 2 |
 | `/appointments/:id/edit` | `AppointmentForm` | Student | Update a Pending appointment | FR4 | 2 |
 | `/profile` | `ProfilePage` | Student | View own name, student ID, faculty and email (read-only) | FB-02 | 3 |
-| `/admin` | `AdminDashboard` | Admin | List Pending appointments (v1); approve or reject (v2); student ID, faculty and sort (v3) | FR5, FB-03, FB-04 | 1–3 |
+| `/admin` | `AdminDashboard` | Admin | List Pending appointments (v1); approve or reject (v2); student ID, faculty, faculty filter and sort (v3) | FR5, FB-03, FB-04 | 1–3 |
 
 - Logout (FR1) is a button in `Header`. It calls `authService.logout()`, then `clearAuth()`, then navigates to `/login`.
 - `AppointmentForm` uses `<input type="date">` and `<input type="time">`, which give `YYYY-MM-DD` and `HH:MM`, the same formats the backend expects. The purpose dropdown uses the same category list as the backend.
@@ -588,7 +589,7 @@ All routes are defined in `App.jsx`. The **Version** column shows when each page
 ### 10.6 UI rules
 
 - Every data page handles four states: **loading**, **error**, **empty** and **data**. Lists show skeleton rows; the details page shows a spinner.
-- Lists are one bordered stack of full-width rows (FB-01), in the order the API returns: newest submission first by default. The admin chooses a sort in the page; the API performs it (FB-04). Pages never sort in the browser.
+- Lists are one bordered stack of full-width rows (FB-01), in the order the API returns: newest submission first by default. The admin chooses a sort and a faculty in the page; the API performs both (FB-04). Pages never sort in the browser.
 - Date inputs use `min` so past dates cannot be picked; when editing, an appointment's existing past date stays allowed.
 - Every data-fetching `useEffect` has a dependency array and an `ignore` cleanup flag.
 - Edit and delete buttons appear only on `Pending` appointments. Approved and Rejected appointments are read-only.
