@@ -126,7 +126,7 @@ Each version below explains its goal, what is built, and how it connects to clie
 - [x] [Release checklist](#12-release-checklist-every-version) passed and tagged `v0.1`
 
 **Client meeting 1:** _date_
-Feedback logged as `FB-01` to `FB-xx` (see [section 6](#6-feedback-log)). This feedback decides the refinements in Version 2.
+Feedback logged as `FB-01` (see [section 6](#6-feedback-log)); record: [`Client_Meeting_1_v0.1_Review.pdf`](Client_Meeting_1_v0.1_Review.pdf). This feedback decides the refinements in Version 2.
 
 ---
 
@@ -154,7 +154,7 @@ Feedback logged as `FB-01` to `FB-xx` (see [section 6](#6-feedback-log)). This f
 - [x] [Release checklist](#12-release-checklist-every-version) passed and tagged `v0.2`
 
 **Client meeting 2:** _date_
-Feedback logged as `FB-02` to `FB-04` (see [section 6](#6-feedback-log)). This feedback decides the refinements in Version 3.
+Feedback logged as `FB-02` to `FB-05` (see [section 6](#6-feedback-log)); record: [`Client_Meeting_2_v0.2_Review.pdf`](Client_Meeting_2_v0.2_Review.pdf). This feedback decides the refinements in Version 3.
 
 ---
 
@@ -169,15 +169,15 @@ Feedback logged as `FB-02` to `FB-04` (see [section 6](#6-feedback-log)). This f
 
 | Area | Work |
 | --- | --- |
-| Database | `users.student_no` and `users.faculty`; seed data with Sanrio-named students in UPSI faculties |
+| Database | `users.student_no` and `users.faculty`; seed data with Sanrio-named students in UPSI faculties (FB-05) |
 | Backend | `/api/auth/me` returns student number and faculty; admin list returns them, filters by faculty with `?faculty=` and sorts with `?sort=`; preferred dates cannot be in the past |
 | Frontend | `ProfilePage` (`/profile`), opened from the student's name in `Header`; student ID and faculty on admin rows; "Faculty" filter and "Sort by" on the admin list; date input blocks past dates |
 | Testing | `npm test` extended to 35 checks covering FR1–FR5, FB-01 to FB-04 and the past-date rule |
 | Process | Software Process Improvement activity applied |
-| Feedback | FB-02 profile, FB-03 student details for the admin, FB-04 admin faculty filter and sorting |
+| Feedback | FB-02 profile, FB-03 student details for the admin, FB-04 admin faculty filter and sorting, FB-05 Sanrio seed data |
 
 **Checklist:**
-- [x] Meeting 2 feedback applied: FB-02, FB-03, FB-04
+- [x] Meeting 2 feedback applied: FB-02, FB-03, FB-04, FB-05
 - [x] Input validation and usability improvements
 - [x] Final testing of FR1–FR5
 - [ ] Software Process Improvement activity applied
@@ -198,6 +198,7 @@ This log records what the client said at each meeting and which version addresse
 | FB-02 | 2 | Students can view their own profile | High | v0.3 | Done |
 | FB-03 | 2 | Admin sees name, student ID and faculty of the student who made each appointment | High | v0.3 | Done |
 | FB-04 | 2 | Admin can sort appointments by date (submitted or appointment date) or student ID, and show only one faculty (e.g. FKMT) | Medium | v0.3 | Done |
+| FB-05 | 2 | Seed data uses Sanrio character names for the student accounts, in UPSI faculties | Low | v0.3 | Done |
 
 **Status values:** Open, In progress, Done.
 
@@ -244,6 +245,8 @@ This log records what the client said at each meeting and which version addresse
 counselling-appointment-system/
 ├── README.md                          # This file
 ├── .gitignore                         # node_modules and .env
+├── Client_Meeting_1_v0.1_Review.pdf  # Meeting 1 record and feedback form
+├── Client_Meeting_2_v0.2_Review.pdf  # Meeting 2 record: FB-02 to FB-05
 ├── backend/
 │   ├── .env                           # Settings and secrets (never committed)
 │   ├── api-check.js                   # API checks against the running server (npm test)
